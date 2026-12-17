@@ -98,6 +98,11 @@
       "schedule": ["at any time"]
     },
     {
+      "description": "Keep code standards updates independent of other dependencies",
+      "matchPackageNames": ["@visorian/code-standards"],
+      "groupName": null
+    },
+    {
       "matchManagers": ["github-actions", "dockerfile", "docker-compose"],
       "groupName": "workflow and image pins",
       "semanticCommitType": "ci"
