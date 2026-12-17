@@ -14,7 +14,7 @@ A public repository's `renovate.json` extends [`default.json`](default.json) and
 ```
 
 - Updates arrive weekly, once a release is 7 days old. Security fixes from Dependabot alerts skip both the schedule and the age.
-- Bun dependencies raise in-range updates too (`rangeStrategy: bump`), since the bun manager reads no locked versions. Minor and patch updates share one pull request, and each major waits for approval on the Dependency Dashboard. Lockfile maintenance runs weekly.
+- Bun dependencies raise in-range updates too (`rangeStrategy: bump`), since the bun manager reads no locked versions. Renovate groups minor and patch updates by default. It opens a separate pull request for `@visorian/code-standards` so other updates cannot hold it up. Major updates still need approval on the Dependency Dashboard. Lockfile maintenance runs weekly.
 - Bun follows the release nixpkgs-unstable ships, looked up through Repology. `packageManager`, an exact `engines.bun` and `ARG BUN_VERSION=` in Dockerfiles move together in one pull request, and a Dockerfile takes its `oven/bun` tag from that argument. Repology has no release dates, so nixpkgs packaging is the delay instead of the release age.
 - GitHub Actions are pinned by digest, and actions and images share one pull request. That includes the callers' pin of the bun security fixes workflow below.
 - Pull request bodies carry no Mend merge confidence badges. Their image URLs would send package names and versions to developer.mend.io, so the preset lists `config:recommended`'s parts without that one.
