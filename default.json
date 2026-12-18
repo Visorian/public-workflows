@@ -108,6 +108,18 @@
       "semanticCommitType": "ci"
     },
     {
+      "description": "Separate container image majors so digest, minor and patch updates stay in the pin pull request",
+      "matchDatasources": ["docker"],
+      "separateMajorMinor": true
+    },
+    {
+      "description": "Container image majors jump runtimes or base OS releases, so each waits for approval on the Dependency Dashboard",
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["major"],
+      "groupName": null,
+      "dependencyDashboardApproval": true
+    },
+    {
       "description": "Callers pin the shared workflows by commit; Renovate moves the pin to the newest commit on main, which carries no release date",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["visorian/public-workflows"],
