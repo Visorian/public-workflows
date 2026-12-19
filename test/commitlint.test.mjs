@@ -7,6 +7,8 @@ import {
   evaluatePolicy,
   parseScopesCsv,
   parseScopesJson,
+  resolveScopesRef,
+  resolveSubjectMaxLength,
 } from '../.github/actions/commitlint/lint.mjs'
 
 test('commitMessagePattern matches GitHub ruleset regex bounds', () => {
@@ -124,4 +126,37 @@ test('parseScopesJson and parseScopesCsv reject invalid scopes', () => {
   assert.throws(() => parseScopesJson('{"scopes":[]}'))
   assert.throws(() => parseScopesJson('{"scopes":["Bad_Scope"]}'))
   assert.throws(() => parseScopesCsv('core,Bad_Scope'))
+})
+
+test('resolveScopesRef uses head SHA on pull_request/merge_group and protected base branch on pull_request_target', () => {
+  const headSha = 'a'.repeat(40)
+  const baseSha = 'b'.repeat(40)
+  assert.equal(resolveScopesRef('pull_request', { headSha, baseSha, baseRef: 'develop' }), headSha)
+  assert.equal(resolveScopesRef('merge_group', { headSha, baseSha, baseRef: 'refs/heads/develop' }), headSha)
+  assert.equal(
+    resolveScopesRef('pull_request_target', { headSha, baseSha, baseRef: 'develop' }),
+    'refs/heads/develop',
+  )
+  assert.equal(
+    resolveScopesRef('pull_request_target', { headSha, baseSha, baseRef: 'release/1.0' }),
+    'refs/heads/release/1.0',
+  )
+  assert.equal(
+    resolveScopesRef('pull_request_target', { headSha, baseSha, baseRef: 'refs/heads/main' }),
+    'refs/heads/main',
+  )
+  assert.equal(resolveScopesRef('pull_request_target', { headSha, baseSha }), baseSha)
+  assert.throws(() => resolveScopesRef('pull_request_target', { headSha, baseSha, baseRef: '../evil' }))
+  assert.throws(() => resolveScopesRef('merge_group', { headSha: 'not-a-sha', baseSha }))
+})
+
+test('resolveSubjectMaxLength lets scopes-file win unless explicitly overridden', () => {
+  assert.equal(resolveSubjectMaxLength('0', 72), 72)
+  assert.equal(resolveSubjectMaxLength('', 72), 72)
+  assert.equal(resolveSubjectMaxLength(undefined, 72), 72)
+  assert.equal(resolveSubjectMaxLength('0', undefined), 71)
+  assert.equal(resolveSubjectMaxLength('60', 72), 60)
+  assert.throws(() => resolveSubjectMaxLength('1', 72))
+  assert.throws(() => resolveSubjectMaxLength('abc', 72))
+  assert.throws(() => resolveSubjectMaxLength('-5', 72))
 })
