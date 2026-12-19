@@ -1,6 +1,6 @@
 # public-workflows
 
-Dependency updates for visorian's public repositories: a Renovate preset and the reusable bun security fixes workflow. Public repositories reference only this repository.
+Shared Renovate preset and reusable workflows (`bun-security-fixes.yml`, `workflow-lint.yml`, and `commitlint.yml`) for visorian's public repositories. Public repositories reference only this repository.
 
 ## Renovate preset
 
@@ -86,3 +86,82 @@ The secret `app-private-key` is the private key of an App with read and write ac
 Bun comes from `packageManager` in `package.json`, and `bun audit fix` needs 1.4.0 or later.
 
 [`test.yml`](.github/workflows/test.yml) runs the workflow in dry-run mode against [`test/fixture`](test/fixture), which locks a lodash version with a known advisory. Running it manually with `dry-run` off opens a real pull request against this repository.
+
+## Workflow lint
+
+[`workflow-lint.yml`](.github/workflows/workflow-lint.yml) runs `arbitre` (digest-pinned `ghcr.io/jdx/arbitre`, bundling `shellcheck` and `pyflakes`, run with `--network=none` and a read-only mount) for workflow correctness alongside `zizmor` (`--offline --persona=regular`) for workflow security audits. When `run-zizmor` is `true` (default), `arbitre` runs `--profile correctness` and excludes the four rules covered by `zizmor` (`template-injection`, `hardcoded-container-credentials`, `if-always-true`, `unsound-ternary`), so the two tools do not report duplicate findings.
+
+```yaml
+name: Workflow lint
+
+on:
+  pull_request:
+    paths:
+      - .github/**
+  push:
+    branches:
+      - main
+    paths:
+      - .github/**
+
+permissions: {}
+
+concurrency:
+  group: workflow-lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    permissions:
+      contents: read
+    uses: visorian/public-workflows/.github/workflows/workflow-lint.yml@<commit> # main
+```
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `runs-on` | `ubuntu-latest` | Runner label (needs Docker for `ghcr.io/jdx/arbitre`) |
+| `profile` | `correctness` | Arbitre profile (`correctness`, `default`, or `pedantic`; must be `correctness` while `run-zizmor` is `true`) |
+| `strict-exit` | `false` | Fail `arbitre` on warnings and info findings |
+| `run-zizmor` | `true` | Run offline `zizmor` security audits |
+| `zizmor-persona` | `regular` | `zizmor` persona (`regular`, `pedantic`, or `auditor`) |
+| `zizmor-min-severity` | `""` | Minimum `zizmor` severity to report (empty reports all findings) |
+| `ref` | `""` | Commit or ref to check |
+
+## Commitlint
+
+[`commitlint.yml`](.github/workflows/commitlint.yml) validates pull request titles, squash subjects, merge queue commits, and pull request commits through `$/.github/actions/commitlint` without checking out or executing caller code. It requires only read permissions (`contents: read`, `pull-requests: read`).
+
+```yaml
+name: Commitlint
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: commitlint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  commitlint:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: visorian/public-workflows/.github/workflows/commitlint.yml@<commit> # main
+    with:
+      scopes-file: .github/commit-scopes.json
+```
+
+| Input | Default | Purpose |
+| --- | --- | --- |
+| `scopes` | `""` | Comma-separated allowed scopes |
+| `scopes-file` | `""` | Data-only JSON path (`{ "scopes": [...] }`) read from the trusted base SHA via GitHub API |
+| `scope-mode` | `optional` | `optional`, `required-kebab`, or `enum` (automatic when scopes are provided) |
+| `subject-max-length` | `71` | Maximum subject length |
+| `default-ignores` | `true` | Keep commitlint's built-in merge/revert ignores |
+| `check-pr-title` | `true` | Validate pull request title |
+| `check-squash-subject` | `false` | Validate both PR title and `"<title> (#<number>)"` against GitHub `commit_message_pattern` parity |
+| `check-commits` | `false` | Validate every commit header on `pull_request` (fails closed over 250 commits) |
+| `runs-on` | `ubuntu-slim` | Runner label |

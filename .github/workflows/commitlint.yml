@@ -1,0 +1,76 @@
+name: Commitlint
+
+# Validates pull request titles, squash subjects, merge queue commit messages, and pull request
+# commits without checking out or executing caller code. Read-only permissions only.
+
+on:
+  workflow_call:
+    inputs:
+      scopes:
+        description: Comma-separated allowed scopes (optional)
+        type: string
+        default: ""
+      scopes-file:
+        description: Data-only JSON file path read from the trusted base SHA (e.g. .github/commit-scopes.json)
+        type: string
+        default: ""
+      scope-mode:
+        description: Scope enforcement when scopes are not enumerated (optional, required-kebab, or enum)
+        type: string
+        default: optional
+      subject-max-length:
+        description: Maximum subject length in characters
+        type: number
+        default: 71
+      default-ignores:
+        description: Allow commitlint built-in merge/revert ignores
+        type: boolean
+        default: true
+      check-pr-title:
+        description: Validate pull request title
+        type: boolean
+        default: true
+      check-squash-subject:
+        description: Validate both PR title and "<title> (#<number>)" against strict GitHub ruleset parity
+        type: boolean
+        default: false
+      check-commits:
+        description: Validate every commit header on pull_request (capped at 250 commits)
+        type: boolean
+        default: false
+      runs-on:
+        description: Runner label
+        type: string
+        default: ubuntu-slim
+
+permissions: {}
+
+jobs:
+  commitlint:
+    name: Commitlint
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Run commitlint
+        uses: $/.github/actions/commitlint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_COMMIT_COUNT: ${{ github.event.pull_request.commits }}
+          QUEUED_MESSAGE: ${{ github.event.merge_group.head_commit.message }}
+          SCOPES: ${{ inputs.scopes }}
+          SCOPES_FILE: ${{ inputs.scopes-file }}
+          SCOPE_MODE: ${{ inputs.scope-mode }}
+          SUBJECT_MAX_LENGTH: ${{ inputs.subject-max-length }}
+          DEFAULT_IGNORES: ${{ inputs.default-ignores }}
+          CHECK_PR_TITLE: ${{ inputs.check-pr-title }}
+          CHECK_SQUASH_SUBJECT: ${{ inputs.check-squash-subject }}
+          CHECK_COMMITS: ${{ inputs.check-commits }}
+          STATUS_CONTEXT: ""
