@@ -1,0 +1,8 @@
+{
+  "name": "commitlint-parity-test",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@visorian/code-standards": "^0.10.0"
+  }
+}

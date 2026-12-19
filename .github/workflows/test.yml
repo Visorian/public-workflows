@@ -49,7 +49,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .github/actions/commitlint/package.json
-      - run: bun install --frozen-lockfile --ignore-scripts --cwd .github/actions/commitlint
+      - run: bun install --production --frozen-lockfile --ignore-scripts --cwd .github/actions/commitlint
+      - run: bun install --frozen-lockfile --ignore-scripts --cwd test/commitlint
       - run: node --test test/commitlint.test.mjs
 
   fixture:
