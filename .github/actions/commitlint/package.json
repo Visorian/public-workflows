@@ -1,0 +1,11 @@
+{
+  "name": "commitlint-action",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "dependencies": {
+    "@commitlint/config-conventional": "^21.2.4",
+    "@commitlint/lint": "^21.2.4",
+    "@commitlint/load": "^21.2.4"
+  }
+}

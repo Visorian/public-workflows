@@ -1,0 +1,17 @@
+name: Lint commit messages and pull request titles
+description: Validate pull request titles, squash subjects, merge queue commits, and pull request commits without checking out caller code
+runs:
+  using: composite
+  steps:
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: ${{ github.action_path }}/package.json
+
+    - name: Install locked commitlint dependencies
+      shell: bash
+      run: bun install --production --frozen-lockfile --ignore-scripts --cwd "$GITHUB_ACTION_PATH"
+
+    - name: Validate commit policy
+      shell: bash
+      run: bun "$GITHUB_ACTION_PATH/lint.mjs"

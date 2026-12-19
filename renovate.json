@@ -1,5 +1,37 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["local>visorian/public-workflows"],
-  "ignorePaths": ["test/fixture/**"]
+  "extends": [
+    "local>visorian/public-workflows"
+  ],
+  "ignorePaths": [
+    "test/fixture/**"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Digest-pinned arbitre image in workflow-lint.yml",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/workflow-lint\\.yml$/"
+      ],
+      "matchStrings": [
+        "ghcr\\.io/jdx/arbitre:(?<currentValue>[\\d.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "depNameTemplate": "ghcr.io/jdx/arbitre",
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": [
+        "ghcr.io/jdx/arbitre"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "groupName": "workflow and image pins",
+      "semanticCommitType": "ci"
+    }
+  ]
 }

@@ -1,0 +1,104 @@
+name: Workflow lint
+
+# Runs arbitre for workflow correctness and zizmor for security audits without overlapping rules.
+# When zizmor is enabled, arbitre skips the four correctness rules that zizmor covers directly.
+
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: Runner label (must provide Docker for the digest-pinned arbitre image)
+        type: string
+        default: ubuntu-latest
+      profile:
+        description: Arbitre rule profile (correctness, default, or pedantic)
+        type: string
+        default: correctness
+      strict-exit:
+        description: Fail arbitre on warnings and info findings as well as errors
+        type: boolean
+        default: false
+      run-zizmor:
+        description: Run offline zizmor security audits alongside arbitre
+        type: boolean
+        default: true
+      zizmor-persona:
+        description: Zizmor auditing persona (regular, pedantic, or auditor)
+        type: string
+        default: regular
+      zizmor-min-severity:
+        description: Minimum zizmor severity to report (empty reports all findings)
+        type: string
+        default: ""
+      ref:
+        description: Commit or ref to check; empty checks the triggering revision
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  lint:
+    name: Lint workflows
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Run arbitre
+        env:
+          PROFILE: ${{ inputs.profile }}
+          STRICT_EXIT: ${{ inputs.strict-exit }}
+          RUN_ZIZMOR: ${{ inputs.run-zizmor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$PROFILE" in
+            correctness | default | pedantic) ;;
+            *)
+              echo "::error::Unsupported arbitre profile: $PROFILE"
+              exit 2
+              ;;
+          esac
+          if [[ "$RUN_ZIZMOR" == "true" && "$PROFILE" != "correctness" ]]; then
+            echo "::error::Use profile=correctness when run-zizmor=true so arbitre and zizmor do not overlap"
+            exit 2
+          fi
+
+          args=(--format github --profile "$PROFILE")
+          if [[ "$STRICT_EXIT" == "true" ]]; then
+            args+=(--strict-exit)
+          fi
+          if [[ "$RUN_ZIZMOR" == "true" ]]; then
+            # Exclude the four correctness rules covered by zizmor --offline --persona=regular.
+            args+=(
+              --ignore '^template-injection$'
+              --ignore '^hardcoded-container-credentials$'
+              --ignore '^if-always-true$'
+              --ignore '^unsound-ternary$'
+            )
+          fi
+
+          docker run --rm --network=none \
+            --user "$(id -u):$(id -g)" \
+            -v "${GITHUB_WORKSPACE}:/repo:ro" \
+            -w /repo \
+            ghcr.io/jdx/arbitre:3.1.0@sha256:0518eacbcb163932604cd17e6d51f10f300d9590f2795e44797a3f7088971b1b \
+            "${args[@]}"
+
+      - name: Run zizmor
+        if: inputs.run-zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          advanced-security: false
+          annotations: true
+          online-audits: false
+          persona: ${{ inputs.zizmor-persona }}
+          min-severity: ${{ inputs.zizmor-min-severity }}
+          strict-collection: true
