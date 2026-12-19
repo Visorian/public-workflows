@@ -157,9 +157,9 @@ jobs:
 | Input | Default | Purpose |
 | --- | --- | --- |
 | `scopes` | `""` | Comma-separated allowed scopes |
-| `scopes-file` | `""` | Data-only JSON path (`{ "scopes": [...] }`) read from the trusted base SHA via GitHub API |
+| `scopes-file` | `""` | Data-only JSON path (`{ "scopes": [...] }`) read via GitHub API from PR head (`pull_request`), queued commit (`merge_group`), or protected base branch (`pull_request_target`) |
 | `scope-mode` | `optional` | `optional`, `required-kebab`, or `enum` (automatic when scopes are provided) |
-| `subject-max-length` | `71` | Maximum subject length |
+| `subject-max-length` | `0` | Maximum subject length (`0` uses `subjectMaxLength` from `scopes-file`, falling back to `71`) |
 | `default-ignores` | `true` | Keep commitlint's built-in merge/revert ignores |
 | `check-pr-title` | `true` | Validate pull request title |
 | `check-squash-subject` | `false` | Validate both PR title and `"<title> (#<number>)"` against GitHub `commit_message_pattern` parity |

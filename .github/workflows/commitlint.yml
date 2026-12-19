@@ -11,7 +11,7 @@ on:
         type: string
         default: ""
       scopes-file:
-        description: Data-only JSON file path read from the trusted base SHA (e.g. .github/commit-scopes.json)
+        description: Data-only JSON file path read from PR head (pull_request), queued commit (merge_group), or base branch (pull_request_target)
         type: string
         default: ""
       scope-mode:
@@ -19,9 +19,9 @@ on:
         type: string
         default: optional
       subject-max-length:
-        description: Maximum subject length in characters
+        description: Maximum subject length in characters (0 uses scopes-file subjectMaxLength or 71)
         type: number
-        default: 71
+        default: 0
       default-ignores:
         description: Allow commitlint built-in merge/revert ignores
         type: boolean
@@ -61,6 +61,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref || github.event.merge_group.base_ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_COMMIT_COUNT: ${{ github.event.pull_request.commits }}

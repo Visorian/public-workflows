@@ -8,6 +8,7 @@ import load from '@commitlint/load'
 const SCOPE_NAME = /^[a-z0-9][a-z0-9-]*$/u
 const KEBAB_SCOPE = /^[a-z0-9]+(-[a-z0-9]+)*$/u
 const HEX_SHA = /^[0-9a-f]{40}$/u
+const SAFE_GIT_REF = /^(?!\/)(?!.*\.\.)(?!.*[\s~^:?*[\]\\])[^\x00-\x1f\x7f]+$/u
 const SAFE_REPO_PATH = /^(?!\/)(?!.*\.\.)[A-Za-z0-9._/-]+$/u
 const MAX_PR_COMMITS = 250
 
@@ -53,6 +54,41 @@ function reportStatus(repo, sha, context, state, description) {
     '-f',
     `description=${bounded}`,
   ])
+}
+
+export function resolveScopesRef(eventName, { headSha = '', baseSha = '', baseRef = '' }) {
+  if (eventName === 'pull_request' || eventName === 'merge_group') {
+    if (!HEX_SHA.test(headSha)) {
+      throw new Error(`Invalid commit SHA for reading scopes-file: ${headSha}`)
+    }
+    return headSha
+  }
+  if (eventName === 'pull_request_target' && baseRef.length > 0) {
+    const normalized = baseRef.replace(/^refs\/heads\//u, '')
+    if (!SAFE_GIT_REF.test(normalized) || normalized.endsWith('/')) {
+      throw new Error(`Invalid base ref for reading scopes-file: ${baseRef}`)
+    }
+    return `refs/heads/${normalized}`
+  }
+  if (!HEX_SHA.test(baseSha)) {
+    throw new Error(`Invalid commit SHA for reading scopes-file: ${baseSha}`)
+  }
+  return baseSha
+}
+
+export function resolveSubjectMaxLength(inputRaw, fileSubjectMaxLength) {
+  const trimmed = String(inputRaw ?? '').trim()
+  if (trimmed.length > 0 && trimmed !== '0') {
+    if (!/^\d+$/u.test(trimmed)) {
+      throw new Error(`Invalid subject-max-length: ${trimmed}`)
+    }
+    const parsed = Number.parseInt(trimmed, 10)
+    if (parsed < 2) {
+      throw new Error(`Invalid subject-max-length: ${trimmed}`)
+    }
+    return parsed
+  }
+  return fileSubjectMaxLength ?? 71
 }
 
 export function parseScopesJson(text) {
@@ -215,6 +251,7 @@ async function main() {
   const repo = env.GITHUB_REPOSITORY ?? ''
   const headSha = env.HEAD_SHA ?? ''
   const baseSha = env.BASE_SHA ?? ''
+  const baseRef = env.BASE_REF ?? ''
   const prNumber = env.PR_NUMBER ?? ''
   const prTitle = env.PR_TITLE ?? ''
   const prCommitCount = Number.parseInt(env.PR_COMMIT_COUNT || '0', 10)
@@ -222,7 +259,6 @@ async function main() {
   const scopesInput = env.SCOPES ?? ''
   const scopesFile = env.SCOPES_FILE ?? ''
   const scopeMode = env.SCOPE_MODE || 'optional'
-  let subjectMaxLength = Number.parseInt(env.SUBJECT_MAX_LENGTH || '71', 10)
   const defaultIgnores = (env.DEFAULT_IGNORES || 'true') === 'true'
   const checkPrTitle = (env.CHECK_PR_TITLE || 'true') === 'true'
   const checkSquashSubject = (env.CHECK_SQUASH_SUBJECT || 'false') === 'true'
@@ -242,27 +278,24 @@ async function main() {
 
   try {
     let scopes = []
+    let fileSubjectMaxLength
     if (scopesFile.length > 0) {
       if (!SAFE_REPO_PATH.test(scopesFile)) {
         throw new Error(`Invalid scopes-file path: ${scopesFile}`)
       }
-      const scopesRef = eventName === 'pull_request' ? headSha : baseSha
-      if (!HEX_SHA.test(scopesRef)) {
-        throw new Error(`Invalid commit SHA for reading scopes-file: ${scopesRef}`)
-      }
+      const scopesRef = resolveScopesRef(eventName, { headSha, baseSha, baseRef })
       const raw = ghApi([
-        `repos/${repo}/contents/${scopesFile}?ref=${scopesRef}`,
+        `repos/${repo}/contents/${scopesFile}?ref=${encodeURIComponent(scopesRef)}`,
         '-H',
         'Accept: application/vnd.github.raw',
       ])
       const loaded = parseScopesJson(raw)
       scopes = loaded.scopes
-      if (loaded.subjectMaxLength !== undefined && !env.SUBJECT_MAX_LENGTH) {
-        subjectMaxLength = loaded.subjectMaxLength
-      }
+      fileSubjectMaxLength = loaded.subjectMaxLength
     } else if (scopesInput.length > 0) {
       scopes = parseScopesCsv(scopesInput)
     }
+    const subjectMaxLength = resolveSubjectMaxLength(env.SUBJECT_MAX_LENGTH, fileSubjectMaxLength)
 
     let commits = []
     if (checkCommits && eventName !== 'merge_group') {
