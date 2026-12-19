@@ -246,11 +246,12 @@ async function main() {
       if (!SAFE_REPO_PATH.test(scopesFile)) {
         throw new Error(`Invalid scopes-file path: ${scopesFile}`)
       }
-      if (!HEX_SHA.test(baseSha)) {
-        throw new Error(`Invalid BASE_SHA for reading scopes-file: ${baseSha}`)
+      const scopesRef = eventName === 'pull_request' ? headSha : baseSha
+      if (!HEX_SHA.test(scopesRef)) {
+        throw new Error(`Invalid commit SHA for reading scopes-file: ${scopesRef}`)
       }
       const raw = ghApi([
-        `repos/${repo}/contents/${scopesFile}?ref=${baseSha}`,
+        `repos/${repo}/contents/${scopesFile}?ref=${scopesRef}`,
         '-H',
         'Accept: application/vnd.github.raw',
       ])
