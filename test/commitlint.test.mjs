@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
+import { commitMessagePattern as codeStandardsCommitMessagePattern } from './commitlint/parity.mjs'
 import {
   CONVENTIONAL_TYPES,
   commitMessagePattern,
@@ -148,6 +149,18 @@ test('resolveScopesRef uses head SHA on pull_request/merge_group and protected b
   assert.equal(resolveScopesRef('pull_request_target', { headSha, baseSha }), baseSha)
   assert.throws(() => resolveScopesRef('pull_request_target', { headSha, baseSha, baseRef: '../evil' }))
   assert.throws(() => resolveScopesRef('merge_group', { headSha: 'not-a-sha', baseSha }))
+})
+
+test('commitMessagePattern matches @visorian/code-standards/commitlint byte-for-byte', () => {
+  assert.equal(commitMessagePattern(['core', 'ci']), codeStandardsCommitMessagePattern(['core', 'ci']))
+  assert.equal(
+    commitMessagePattern(['auth', 'oidc', 'sso'], 72),
+    codeStandardsCommitMessagePattern(['auth', 'oidc', 'sso'], { subjectMaxLength: 72 }),
+  )
+  assert.equal(
+    commitMessagePattern(['core'], 60),
+    codeStandardsCommitMessagePattern(['core'], { subjectMaxLength: 60 }),
+  )
 })
 
 test('resolveSubjectMaxLength lets scopes-file win unless explicitly overridden', () => {
