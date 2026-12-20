@@ -6,10 +6,8 @@ import {
   CONVENTIONAL_TYPES,
   commitMessagePattern,
   evaluatePolicy,
-  parseScopesCsv,
   parseScopesJson,
   resolveScopesRef,
-  resolveSubjectMaxLength,
 } from '../.github/actions/commitlint/lint.mjs'
 
 test('commitMessagePattern matches GitHub ruleset regex bounds', () => {
@@ -118,15 +116,23 @@ test('evaluatePolicy validates commit lists when checkCommits is enabled', async
   assert.equal(badCommit.failures[0].label, 'commit 3333333')
 })
 
-test('parseScopesJson and parseScopesCsv reject invalid scopes', () => {
-  assert.deepEqual(parseScopesJson('{"scopes":["core","ci"],"subjectMaxLength":71}'), {
-    scopes: ['core', 'ci'],
-    subjectMaxLength: 71,
+test('parseScopesJson validates scopes and honors optional subjectMaxLength', async () => {
+  const loaded = parseScopesJson('{"scopes":["core","ci"],"subjectMaxLength":72}')
+  assert.deepEqual(loaded, { scopes: ['core', 'ci'], subjectMaxLength: 72 })
+  assert.deepEqual(parseScopesJson('{"scopes":["core"]}'), {
+    scopes: ['core'],
+    subjectMaxLength: undefined,
   })
-  assert.deepEqual(parseScopesCsv('core, ci '), ['core', 'ci'])
+  const ok72 = await evaluatePolicy({
+    eventName: 'pull_request',
+    prTitle: `feat(core): ${'a'.repeat(72)}`,
+    scopes: loaded.scopes,
+    subjectMaxLength: loaded.subjectMaxLength,
+  })
+  assert.equal(ok72.valid, true)
   assert.throws(() => parseScopesJson('{"scopes":[]}'))
   assert.throws(() => parseScopesJson('{"scopes":["Bad_Scope"]}'))
-  assert.throws(() => parseScopesCsv('core,Bad_Scope'))
+  assert.throws(() => parseScopesJson('{"scopes":["core"],"subjectMaxLength":1}'))
 })
 
 test('resolveScopesRef uses head SHA on pull_request/merge_group and protected base branch on pull_request_target', () => {
@@ -161,15 +167,4 @@ test('commitMessagePattern matches @visorian/code-standards/commitlint byte-for-
     commitMessagePattern(['core'], 60),
     codeStandardsCommitMessagePattern(['core'], { subjectMaxLength: 60 }),
   )
-})
-
-test('resolveSubjectMaxLength lets scopes-file win unless explicitly overridden', () => {
-  assert.equal(resolveSubjectMaxLength('0', 72), 72)
-  assert.equal(resolveSubjectMaxLength('', 72), 72)
-  assert.equal(resolveSubjectMaxLength(undefined, 72), 72)
-  assert.equal(resolveSubjectMaxLength('0', undefined), 71)
-  assert.equal(resolveSubjectMaxLength('60', 72), 60)
-  assert.throws(() => resolveSubjectMaxLength('1', 72))
-  assert.throws(() => resolveSubjectMaxLength('abc', 72))
-  assert.throws(() => resolveSubjectMaxLength('-5', 72))
 })
