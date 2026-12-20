@@ -89,7 +89,7 @@ Bun comes from `packageManager` in `package.json`, and `bun audit fix` needs 1.4
 
 ## Workflow lint
 
-[`workflow-lint.yml`](.github/workflows/workflow-lint.yml) runs `arbitre` (digest-pinned `ghcr.io/jdx/arbitre`, bundling `shellcheck` and `pyflakes`, run with `--network=none` and a read-only mount) for workflow correctness alongside `zizmor` (`--offline --persona=regular`) for workflow security audits. When `run-zizmor` is `true` (default), `arbitre` runs `--profile correctness` and excludes the four rules covered by `zizmor` (`template-injection`, `hardcoded-container-credentials`, `if-always-true`, `unsound-ternary`), so the two tools do not report duplicate findings.
+[`workflow-lint.yml`](.github/workflows/workflow-lint.yml) runs `arbitre` (`--profile correctness`, digest-pinned `ghcr.io/jdx/arbitre` with `--network=none` and a read-only mount, excluding the four rules covered by `zizmor`) alongside `zizmor` (`--offline --persona=regular`) for workflow security audits.
 
 ```yaml
 name: Workflow lint
@@ -119,17 +119,11 @@ jobs:
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `runs-on` | `ubuntu-latest` | Runner label (needs Docker for `ghcr.io/jdx/arbitre`) |
-| `profile` | `correctness` | Arbitre profile (`correctness`, `default`, or `pedantic`; must be `correctness` while `run-zizmor` is `true`) |
-| `strict-exit` | `false` | Fail `arbitre` on warnings and info findings |
-| `run-zizmor` | `true` | Run offline `zizmor` security audits |
-| `zizmor-persona` | `regular` | `zizmor` persona (`regular`, `pedantic`, or `auditor`) |
-| `zizmor-min-severity` | `""` | Minimum `zizmor` severity to report (empty reports all findings) |
 | `ref` | `""` | Commit or ref to check |
 
 ## Commitlint
 
-[`commitlint.yml`](.github/workflows/commitlint.yml) validates pull request titles, squash subjects, merge queue commits, and pull request commits through `$/.github/actions/commitlint` without checking out or executing caller code. It requires only read permissions (`contents: read`, `pull-requests: read`).
+[`commitlint.yml`](.github/workflows/commitlint.yml) validates pull request titles and commits through `$/.github/actions/commitlint` without checking out or executing caller code. It requires only read permissions (`contents: read`, `pull-requests: read`).
 
 ```yaml
 name: Commitlint
@@ -156,12 +150,7 @@ jobs:
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `scopes` | `""` | Comma-separated allowed scopes |
-| `scopes-file` | `""` | Data-only JSON path (`{ "scopes": [...] }`) read via GitHub API from PR head (`pull_request`), queued commit (`merge_group`), or protected base branch (`pull_request_target`) |
-| `scope-mode` | `optional` | `optional`, `required-kebab`, or `enum` (automatic when scopes are provided) |
-| `subject-max-length` | `0` | Maximum subject length (`0` uses `subjectMaxLength` from `scopes-file`, falling back to `71`) |
+| `scopes-file` | `""` | Data-only JSON path (`{ "scopes": [...], "subjectMaxLength": 71 }`) read via GitHub API from PR head (`pull_request`), queued commit (`merge_group`), or protected base branch (`pull_request_target`) |
+| `scope-mode` | `optional` | `optional` or `required-kebab` when `scopes-file` is not set |
 | `default-ignores` | `true` | Keep commitlint's built-in merge/revert ignores |
-| `check-pr-title` | `true` | Validate pull request title |
-| `check-squash-subject` | `false` | Validate both PR title and `"<title> (#<number>)"` against GitHub `commit_message_pattern` parity |
 | `check-commits` | `false` | Validate every commit header on `pull_request` (fails closed over 250 commits) |
-| `runs-on` | `ubuntu-slim` | Runner label |

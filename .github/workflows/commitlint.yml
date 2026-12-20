@@ -1,54 +1,33 @@
 name: Commitlint
 
-# Validates pull request titles, squash subjects, merge queue commit messages, and pull request
-# commits without checking out or executing caller code. Read-only permissions only.
+# Validates pull request titles and commits without checking out or executing caller code.
 
 on:
   workflow_call:
     inputs:
-      scopes:
-        description: Comma-separated allowed scopes (optional)
-        type: string
-        default: ""
       scopes-file:
         description: Data-only JSON file path read from PR head (pull_request), queued commit (merge_group), or base branch (pull_request_target)
         type: string
         default: ""
       scope-mode:
-        description: Scope enforcement when scopes are not enumerated (optional, required-kebab, or enum)
+        description: Scope enforcement when scopes-file is not set (optional or required-kebab)
         type: string
         default: optional
-      subject-max-length:
-        description: Maximum subject length in characters (0 uses scopes-file subjectMaxLength or 71)
-        type: number
-        default: 0
       default-ignores:
         description: Allow commitlint built-in merge/revert ignores
         type: boolean
         default: true
-      check-pr-title:
-        description: Validate pull request title
-        type: boolean
-        default: true
-      check-squash-subject:
-        description: Validate both PR title and "<title> (#<number>)" against strict GitHub ruleset parity
-        type: boolean
-        default: false
       check-commits:
         description: Validate every commit header on pull_request (capped at 250 commits)
         type: boolean
         default: false
-      runs-on:
-        description: Runner label
-        type: string
-        default: ubuntu-slim
 
 permissions: {}
 
 jobs:
   commitlint:
     name: Commitlint
-    runs-on: ${{ inputs.runs-on }}
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       contents: read
@@ -66,12 +45,9 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_COMMIT_COUNT: ${{ github.event.pull_request.commits }}
           QUEUED_MESSAGE: ${{ github.event.merge_group.head_commit.message }}
-          SCOPES: ${{ inputs.scopes }}
           SCOPES_FILE: ${{ inputs.scopes-file }}
           SCOPE_MODE: ${{ inputs.scope-mode }}
-          SUBJECT_MAX_LENGTH: ${{ inputs.subject-max-length }}
           DEFAULT_IGNORES: ${{ inputs.default-ignores }}
-          CHECK_PR_TITLE: ${{ inputs.check-pr-title }}
-          CHECK_SQUASH_SUBJECT: ${{ inputs.check-squash-subject }}
+          CHECK_SQUASH_SUBJECT: "false"
           CHECK_COMMITS: ${{ inputs.check-commits }}
           STATUS_CONTEXT: ""

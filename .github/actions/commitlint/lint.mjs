@@ -42,7 +42,6 @@ function ghApi(args) {
 }
 
 function reportStatus(repo, sha, context, state, description) {
-  const bounded = description.slice(0, 140)
   ghApi([
     '--method',
     'POST',
@@ -52,7 +51,7 @@ function reportStatus(repo, sha, context, state, description) {
     '-f',
     `context=${context}`,
     '-f',
-    `description=${bounded}`,
+    `description=${description.slice(0, 140)}`,
   ])
 }
 
@@ -74,21 +73,6 @@ export function resolveScopesRef(eventName, { headSha = '', baseSha = '', baseRe
     throw new Error(`Invalid commit SHA for reading scopes-file: ${baseSha}`)
   }
   return baseSha
-}
-
-export function resolveSubjectMaxLength(inputRaw, fileSubjectMaxLength) {
-  const trimmed = String(inputRaw ?? '').trim()
-  if (trimmed.length > 0 && trimmed !== '0') {
-    if (!/^\d+$/u.test(trimmed)) {
-      throw new Error(`Invalid subject-max-length: ${trimmed}`)
-    }
-    const parsed = Number.parseInt(trimmed, 10)
-    if (parsed < 2) {
-      throw new Error(`Invalid subject-max-length: ${trimmed}`)
-    }
-    return parsed
-  }
-  return fileSubjectMaxLength ?? 71
 }
 
 export function parseScopesJson(text) {
@@ -115,39 +99,22 @@ export function parseScopesJson(text) {
   return { scopes, subjectMaxLength }
 }
 
-export function parseScopesCsv(raw) {
-  const scopes = raw
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0)
-  for (const scope of scopes) {
-    if (!SCOPE_NAME.test(scope)) {
-      throw new Error(`Invalid scope in scopes input: ${scope}`)
-    }
-  }
-  return scopes
-}
-
 export async function buildCommitlintConfig({
   scopes = [],
   scopeMode = 'optional',
   subjectMaxLength = 71,
   defaultIgnores = true,
 }) {
-  const effectiveMode = scopes.length > 0 ? 'enum' : scopeMode
   const rules = {
     'subject-case': [0],
     'subject-max-length': [2, 'always', subjectMaxLength],
   }
   const plugins = []
 
-  if (effectiveMode === 'enum') {
-    if (scopes.length === 0) {
-      throw new Error('scope-mode=enum requires scopes or scopes-file')
-    }
+  if (scopes.length > 0) {
     rules['scope-empty'] = [2, 'never']
     rules['scope-enum'] = [2, 'always', scopes]
-  } else if (effectiveMode === 'required-kebab') {
+  } else if (scopeMode === 'required-kebab') {
     rules['scope-empty'] = [2, 'never']
     rules['visorian/scope-kebab'] = [2, 'always']
     plugins.push({
@@ -158,8 +125,8 @@ export async function buildCommitlintConfig({
         },
       },
     })
-  } else if (effectiveMode !== 'optional') {
-    throw new Error(`Unsupported scope-mode: ${effectiveMode}`)
+  } else if (scopeMode !== 'optional') {
+    throw new Error(`Unsupported scope-mode: ${scopeMode}`)
   }
 
   return load({
@@ -195,7 +162,6 @@ export async function evaluatePolicy(options) {
     scopeMode = 'optional',
     subjectMaxLength = 71,
     defaultIgnores = true,
-    checkPrTitle = true,
     checkSquashSubject = false,
     checkCommits = false,
   } = options
@@ -215,9 +181,7 @@ export async function evaluatePolicy(options) {
   if (eventName === 'merge_group') {
     targets.push({ label: 'merge_group commit', message: queuedMessage, strict: strictRegex })
   } else {
-    if (checkPrTitle || checkSquashSubject) {
-      targets.push({ label: 'pull request title', message: prTitle, strict: strictRegex })
-    }
+    targets.push({ label: 'pull request title', message: prTitle, strict: strictRegex })
     if (checkSquashSubject) {
       if (!/^\d+$/u.test(String(prNumber))) {
         throw new Error('check-squash-subject requires a numeric pull request number')
@@ -256,11 +220,9 @@ async function main() {
   const prTitle = env.PR_TITLE ?? ''
   const prCommitCount = Number.parseInt(env.PR_COMMIT_COUNT || '0', 10)
   const queuedMessage = env.QUEUED_MESSAGE ?? ''
-  const scopesInput = env.SCOPES ?? ''
   const scopesFile = env.SCOPES_FILE ?? ''
   const scopeMode = env.SCOPE_MODE || 'optional'
   const defaultIgnores = (env.DEFAULT_IGNORES || 'true') === 'true'
-  const checkPrTitle = (env.CHECK_PR_TITLE || 'true') === 'true'
   const checkSquashSubject = (env.CHECK_SQUASH_SUBJECT || 'false') === 'true'
   const checkCommits = (env.CHECK_COMMITS || 'false') === 'true'
   const statusContext = env.STATUS_CONTEXT ?? ''
@@ -278,7 +240,7 @@ async function main() {
 
   try {
     let scopes = []
-    let fileSubjectMaxLength
+    let subjectMaxLength = 71
     if (scopesFile.length > 0) {
       if (!SAFE_REPO_PATH.test(scopesFile)) {
         throw new Error(`Invalid scopes-file path: ${scopesFile}`)
@@ -291,11 +253,8 @@ async function main() {
       ])
       const loaded = parseScopesJson(raw)
       scopes = loaded.scopes
-      fileSubjectMaxLength = loaded.subjectMaxLength
-    } else if (scopesInput.length > 0) {
-      scopes = parseScopesCsv(scopesInput)
+      subjectMaxLength = loaded.subjectMaxLength ?? 71
     }
-    const subjectMaxLength = resolveSubjectMaxLength(env.SUBJECT_MAX_LENGTH, fileSubjectMaxLength)
 
     let commits = []
     if (checkCommits && eventName !== 'merge_group') {
@@ -329,7 +288,6 @@ async function main() {
       scopeMode,
       subjectMaxLength,
       defaultIgnores,
-      checkPrTitle,
       checkSquashSubject,
       checkCommits,
     })
