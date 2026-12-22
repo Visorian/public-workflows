@@ -52,6 +52,7 @@ jobs:
       - run: bun install --production --frozen-lockfile --ignore-scripts --cwd .github/actions/commitlint
       - run: bun install --frozen-lockfile --ignore-scripts --cwd test/commitlint
       - run: node --test test/commitlint.test.mjs
+      - run: bun test test/release.test.mjs
 
   fixture:
     name: Bun security fixes

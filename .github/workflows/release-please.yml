@@ -1,0 +1,63 @@
+name: Release Please
+
+on:
+  workflow_call:
+    inputs:
+      app-client-id:
+        type: string
+        required: true
+      create-release:
+        description: Create tags and GitHub releases after merge. Set false when publication has its own gates.
+        type: boolean
+        required: true
+      runner:
+        type: string
+        default: ubuntu-slim
+    secrets:
+      RELEASE_APP_PRIVATE_KEY:
+        required: true
+
+permissions: {}
+
+jobs:
+  release:
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 10
+    steps:
+      - name: Validate release credentials
+        env:
+          CLIENT_ID: ${{ inputs.app-client-id }}
+          HAS_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$CLIENT_ID" ]]; then
+            echo "::error::Set the app-client-id input to the release App client ID."
+            exit 1
+          fi
+          if [[ "$HAS_KEY" != true ]]; then
+            echo "::error::Set RELEASE_APP_PRIVATE_KEY in the calling repository."
+            exit 1
+          fi
+
+      # The App token is limited to the caller. Release PRs need to trigger the caller's CI.
+      - name: Create release token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-metadata: read
+          permission-pull-requests: write
+
+      - name: Run Release Please
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.app.outputs.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+          skip-github-release: ${{ !inputs.create-release }}

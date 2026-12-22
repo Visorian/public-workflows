@@ -2,6 +2,21 @@
 
 Shared Renovate preset and reusable workflows (`bun-security-fixes.yml`, `workflow-lint.yml`, and `commitlint.yml`) for visorian's public repositories. Public repositories reference only this repository.
 
+## Release Please
+
+Call [release-please.yml](.github/workflows/release-please.yml) on pushes to the default branch. Pin the caller to a full commit SHA. Keep the push filters, concurrency group, `release-please-config.json`, `.release-please-manifest.json` and `CHANGELOG.md` in the project.
+
+Pass the release App's client ID as `app-client-id` and its private key as the named secret `RELEASE_APP_PRIVATE_KEY`. The job needs no caller token permissions. The App needs write access to contents, issues and pull requests in the caller. It opens a version PR with a changelog based on conventional commits.
+
+- Set `create-release: true` when merging the version PR should create the tag and GitHub release.
+- Set `create-release: false` when a separate publisher must verify the commit before creating a tag. Run the PR job only when no merged release awaits publication.
+
+For gated publication, call [release-candidate.yml](.github/workflows/release-candidate.yml) first with read access to contents and pull requests. Supply the bot login in `expected-author`, the exact PR branch in `expected-head` and a `title-pattern` such as `chore(release): release v{version}`. One merged PR with the pending label selects the merge commit. The job checks the title against the stable version in that commit's manifest. Multiple candidates fail the job.
+
+Use the outputs `sha`, `version`, `tag` and `pull-request` only when `pending` equals `'true'`. Check and publish that exact SHA even on retries. Project-specific tests, approvals, signing and artifact uploads stay in the caller.
+
+[release-policy.json](release-policy.json) lists the supported release types, title patterns, changelog location and tag convention. Conspectus reads this policy from the default branch. The version manifest and package settings belong to each project.
+
 ## Renovate preset
 
 A public repository's `renovate.json` extends [`default.json`](default.json) and adds only the rules no other repository needs:
