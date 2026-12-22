@@ -1,0 +1,93 @@
+name: Release candidate
+
+on:
+  workflow_call:
+    inputs:
+      expected-author:
+        type: string
+        required: true
+      expected-head:
+        type: string
+        required: true
+      title-pattern:
+        description: Expected pull request title with a literal {version} placeholder
+        type: string
+        required: true
+      runner:
+        type: string
+        default: ubuntu-slim
+    outputs:
+      pending:
+        value: ${{ jobs.candidate.outputs.pending }}
+      sha:
+        value: ${{ jobs.candidate.outputs.sha }}
+      version:
+        value: ${{ jobs.candidate.outputs.version }}
+      tag:
+        value: ${{ jobs.candidate.outputs.tag }}
+      pull-request:
+        value: ${{ jobs.candidate.outputs.pull-request }}
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  candidate:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    outputs:
+      pending: ${{ steps.resolve.outputs.pending }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      version: ${{ steps.resolve.outputs.version }}
+      tag: ${{ steps.resolve.outputs.tag }}
+      pull-request: ${{ steps.resolve.outputs.pull-request }}
+    steps:
+      - name: Resolve the pending merge commit
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+          AUTHOR: ${{ inputs.expected-author }}
+          HEAD_REF: ${{ inputs.expected-head }}
+          TITLE_PATTERN: ${{ inputs.title-pattern }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A retried push can be newer than the commit selected for publication.
+          candidates="$(
+            gh api --paginate --slurp --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f state=closed -f base="$BRANCH" -F per_page=100 |
+              jq -ce --arg repo "$GITHUB_REPOSITORY" --arg author "$AUTHOR" --arg head "$HEAD_REF" '
+                [.[][] | select(.merged_at != null and .head.repo.full_name == $repo
+                  and .head.ref == $head and .user.login == $author
+                  and any(.labels[]?; .name == "autorelease: pending"))]'
+          )"
+          case "$(jq length <<<"$candidates")" in
+            0) echo 'pending=false' >>"$GITHUB_OUTPUT"; exit 0 ;;
+            1) ;;
+            *) echo "::error::Multiple merged release pull requests are still pending."; exit 1 ;;
+          esac
+
+          sha="$(jq -er '.[0].merge_commit_sha' <<<"$candidates")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid merge SHA."; exit 1; }
+          version="$(
+            gh api "repos/$GITHUB_REPOSITORY/contents/.release-please-manifest.json?ref=$sha" \
+              -H 'Accept: application/vnd.github.raw+json' | jq -er '.["."] | strings'
+          )"
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a stable version in the release manifest."
+            exit 1
+          fi
+          marker='{version}'
+          if [[ "$TITLE_PATTERN" != *"$marker"* || "$(jq -r '.[0].title' <<<"$candidates")" != "${TITLE_PATTERN/$marker/$version}" ]]; then
+            echo "::error::Release title and manifest disagree."
+            exit 1
+          fi
+          {
+            echo "pending=true"
+            echo "sha=$sha"
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "pull-request=$(jq -r '.[0].number' <<<"$candidates")"
+          } >>"$GITHUB_OUTPUT"

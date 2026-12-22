@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "releaseTypes": ["node", "go", "simple", "rust"],
+  "includeComponentInTag": false,
+  "changelogPath": "CHANGELOG.md",
+  "titlePatterns": [
+    "chore(release): release v${version}",
+    "chore(release): v${version}",
+    "chore(${component}): release v${version}",
+    "chore(${branch}): release ${version}"
+  ]
+}
