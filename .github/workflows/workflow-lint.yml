@@ -33,7 +33,7 @@ jobs:
             --user "$(id -u):$(id -g)" \
             -v "${GITHUB_WORKSPACE}:/repo:ro" \
             -w /repo \
-            ghcr.io/jdx/arbitre:3.1.0@sha256:0518eacbcb163932604cd17e6d51f10f300d9590f2795e44797a3f7088971b1b \
+            ghcr.io/jdx/arbitre:3.3.0@sha256:ae39132d9d4c10d4b73edc29354da410881a4df4b6b1083b2efa2c9890ae5e38 \
             --format github \
             --profile correctness \
             --ignore '^template-injection$' \
